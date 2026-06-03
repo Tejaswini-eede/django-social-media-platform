@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Social Media Network</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #eef2f3; color: #333; padding: 20px; }
+        header { display: flex; justify-content: space-between; align-items: center; padding: 15px 30px; background: #fff; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        .auth-box input { padding: 8px; margin-right: 5px; border: 1px solid #ccc; border-radius: 4px; }
+        .btn { background: #1da1f2; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-weight: 600; }
+        .btn:hover { background: #1a91da; }
+        .btn-danger { background: #e74c3c; }
+        
+        .main-layout { max-width: 600px; margin: 0 auto; }
+        .post-box { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .post-box textarea { width: 100%; height: 70px; padding: 10px; border: 1px solid #ccc; border-radius: 6px; resize: none; margin-bottom: 10px; font-size: 1rem; }
+        
+        .feed-container { display: flex; flex-direction: column; gap: 20px; }
+        .card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .author { font-weight: bold; color: #1da1f2; }
+        .timestamp { font-size: 0.75rem; color: #888; margin-bottom: 10px; }
+        .content { font-size: 1.05rem; margin-bottom: 15px; }
+        
+        .actions-bar { display: flex; gap: 25px; border-top: 1px solid #eee; border-bottom: 1px solid #eee; padding: 10px 0; margin-bottom: 15px; font-weight: bold; font-size: 0.9rem; }
+        .action-item { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; color: #555; }
+        .action-item:hover { color: #1da1f2; }
+        
+        .comments-section { background: #f8fafb; border-radius: 6px; padding: 12px; }
+        .comment-row { font-size: 0.88rem; margin-bottom: 8px; border-bottom: 1px dashed #eee; padding-bottom: 5px; }
+        .comment-author { font-weight: bold; color: #333; }
+        .comment-input-box { display: flex; gap: 8px; margin-top: 10px; }
+        .comment-input-box input { flex: 1; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h2>🌐 Social Feed Engine</h2>
+        <!-- Inputs are now permanently written in HTML so they cannot be hidden by bugs -->
+        <div id="auth-container" class="auth-box">
+            <div id="logged-out-view">
+                <input type="text" id="username-input" placeholder="Username">
+                <input type="password" id="password-input" placeholder="Password">
+                <button class="btn" onclick="submitAuth('login')">Login</button>
+                <button class="btn" style="background:#2ecc71;" onclick="submitAuth('register')">Register</button>
+            </div>
+            <div id="logged-in-view" style="display: none;">
+                <span id="welcome-message" style="margin-right:15px; font-weight:bold;"></span>
+                <button class="btn btn-danger" onclick="accountAction('auth/logout/')">Logout</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- New Post Segment (Hidden for Guests) -->
+        <div class="post-box" id="create-post-area" style="display: none;">
+            <textarea id="post-content-input" placeholder="What's happening?"></textarea>
+            <div style="text-align: right;">
+                <button class="btn" onclick="submitNewPost()">Publish Update</button>
+            </div>
+        </div>
+
+        <div class="feed-container" id="feed-wall"></div>
+    </div>
+
+    <script>
+        console.log("Script execution started successfully!");
+        const BASE_API = '/api/social/';
+        let currentUser = null;
+
+        function updateAuthUI() {
+            const loggedOutView = document.getElementById('logged-out-view');
+            const loggedInView = document.getElementById('logged-in-view');
+            const welcomeMessage = document.getElementById('welcome-message');
+            const postArea = document.getElementById('create-post-area');
+            
+            if(currentUser) {
+                loggedOutView.style.display = "none";
+                loggedInView.style.display = "block";
+                welcomeMessage.innerText = "@" + currentUser;
+                postArea.style.display = "block";
+            } else {
+                loggedOutView.style.display = "block";
+                loggedInView.style.display = "none";
+                postArea.style.display = "none";
+            }
+            fetchFeed();
+        }
+
+        async function submitAuth(type) {
+            const u = document.getElementById('username-input').value;
+            const p = document.getElementById('password-input').value;
+            if(!u || !p) return alert('Fill fields!');
+            
+            const url = type === 'login' ? 'auth/login/' : 'auth/register/';
+            try {
+                const res = await fetch(BASE_API + url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: u, password: p })
+                });
+                const data = await res.json();
+                if(!res.ok) throw new Error(data.error);
+                alert(data.message);
+                if(type === 'login') { currentUser = data.username; updateAuthUI(); }
+            } catch(e) { alert(e.message); }
+        }
+
+        async function accountAction(url) {
+            await fetch(BASE_API + url, { method: 'POST' });
+            currentUser = null;
+            updateAuthUI();
+        }
+
+        async function fetchFeed() {
+            try {
+                const res = await fetch(BASE_API + "posts/");
+                const posts = await res.json();
+                const wall = document.getElementById('feed-wall');
+                wall.innerHTML = '';
+                
+                if(posts.length === 0) {
+                    wall.innerHTML = "<p style='text-align:center; color:#888; padding: 20px;'>No status updates found on the wall.</p>";
+                    return;
+                }
+                
+                posts.forEach(p => {
+                    const heartIcon = p.is_liked_by_me ? "❤️" : "🤍";
+                    
+                    let commentsHTML = '';
+                    if (p.comments) {
+                        p.comments.forEach(c => {
+                            commentsHTML += "<div class='comment-row'><span class='comment-author'>@" + c.author + ":</span> " + c.text + "</div>";
+                        });
+                    }
+
+                    const commentInputArea = currentUser ? 
+                        "<div class='comment-input-box'>" +
+                            "<input type='text' id='cmt-input-" + p.id + "' placeholder='Write a comment...'>" +
+                            "<button class='btn' style='padding:4px 10px; font-size:0.8rem;' onclick='submitComment(" + p.id + ")'>Send</button>" +
+                        "</div>" : "<p style='font-size:0.8rem; color:#999; text-align:center;'>Log in to leave a comment.</p>";
+
+                    wall.innerHTML += "<div class='card'>" +
+                                        "<div class='author'>@" + p.author + "</div>" +
+                                        "<div class='timestamp'>" + p.created_at + "</div>" +
+                                        "<div class='content'>" + p.content + "</div>" +
+                                        
+                                        "<div class='actions-bar'>" +
+                                            "<div class='action-item' onclick='toggleLike(" + p.id + ")'><span>" + heartIcon + "</span> Like (" + p.likes_count + ")</div>" +
+                                            "<div class='action-item' onclick='triggerShareLink(" + p.id + ")'>🔗 Share (" + p.shares_count + ")</div>" +
+                                        "</div>" +
+
+                                        "<div class='comments-section'>" +
+                                            "<div id='comments-box-" + p.id + "'>" + commentsHTML + "</div>" +
+                                            commentInputArea +
+                                        "</div>" +
+                                      "</div>";
+                });
+            } catch(e){}
+        }
+
+        async function submitNewPost() {
+            const text = document.getElementById('post-content-input').value;
+            if(!text.trim()) return alert('Empty post content!');
+            try {
+                const res = await fetch(BASE_API + "posts/", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content: text })
+                });
+                if(res.ok) { document.getElementById('post-content-input').value = ''; fetchFeed(); }
+            } catch(e){}
+        }
+
+        async function toggleLike(id) {
+            if(!currentUser) return alert('🛑 Access Denied: Unregistered guests cannot like posts. Please log in!');
+            try {
+                const res = await fetch(BASE_API + "posts/" + id + "/like/", { method: 'POST' });
+                if(res.ok) fetchFeed();
+            } catch(e){}
+        }
+
+        async function submitComment(id) {
+            if(!currentUser) return alert('🛑 Access Denied: Please log in to publish comments.');
+            const text = document.getElementById('cmt-input-' + id).value;
+            if(!text.trim()) return alert('Comment cannot be empty!');
+            
+            try {
+                const res = await fetch(BASE_API + "posts/" + id + "/comment/", {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text })
+});
+if (res.ok) fetchFeed();
+} catch (e) {}
+}
+
+async function triggerShareLink(id) {
+    if (!currentUser) return alert('🛑 Access Denied: Unregistered guests cannot perform link shares.');
+    try {
+        const res = await fetch(BASE_API + "posts/" + id + "/share/", { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+            navigator.clipboard.writeText(window.location.origin + "/api/social/posts/" + id + "/");
+            alert("🎉 Link successfully copied to clipboard!\n" + data.message);
+            fetchFeed();
+        }
+    } catch (e) {}
+}
+
+// Run UI layout initialization immediately on script load
+updateAuthUI();
+</script>
+</body>
+</html>
